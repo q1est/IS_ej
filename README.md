@@ -20,9 +20,9 @@
    Для полного локального smoke-набора с PostgreSQL используйте `DATABASE_URL=... bash scripts/validate-demo-seed.sh`, а затем `TEST_DATABASE_URL=... go test ./internal/api -run TestDemoTeacherInvitationAssignmentAndGradeWorkflow -count=1 -v`.
 4. Создайте первого администратора: `go run ./cmd/seedadmin --email admin@example.org --name "School Admin"`. Пароль вводится скрыто и должен содержать не менее 12 символов. Команда не сбрасывает пароль существующей учётной записи.
 5. Запустите API командой `go run ./cmd/api`. Проверка готовности: `GET /healthz`.
-6. Для локального запуска `web/config.js` автоматически использует `http://127.0.0.1:18081`; если API работает на другом порту, измените значение вручную. В production задайте HTTPS URL API через `NETRUN_API_URL`: Pages workflow перезапишет конфигурацию при публикации. Отдайте каталог `web` обычным статическим сервером; локально удобно использовать `python -m http.server 5500 -d web`. Добавьте origin этого сервера в `ALLOWED_ORIGINS`.
+6. Для локального запуска `web/config.js` автоматически использует `http://127.0.0.1:18081`; если API работает на другом порту, измените значение вручную. В production GitHub Pages подставляет адрес API Deplexo в опубликованный файл `web/config.js`. Отдайте каталог `web` обычным статическим сервером; локально удобно использовать `python -m http.server 5500 -d web`. Добавьте origin этого сервера в `ALLOWED_ORIGINS`.
 
-Docker-образ собирается многоступенчато, запускается от непривилегированного пользователя и проверяет `/healthz`. GitHub Pages публикует `web/`, а workflow `deploy-netrun.yml` синхронизирует backend с проектом Netrun.
+Docker-образ собирается многоступенчато, запускается от непривилегированного пользователя и проверяет `/healthz`. GitHub Pages публикует `web/`, а workflow `deploy-deplexo.yml` развёртывает API на Deplexo.
 
 ## Документация
 
@@ -36,13 +36,12 @@ Docker-образ собирается многоступенчато, запу�
 - Локальная конфигурация CLI уже указывает на проект `fmkudsrekkgfmiojhprt`.
 - Для будущих миграций используйте `npx supabase@latest db push` после проверки SQL.
 - GitHub Pages: `https://q1est.github.io/IS_ej/` после включения Pages с источником `GitHub Actions`. Публикация запускается только после успешного `Go CI` для актуального push в `main`.
-- URL backend задаётся переменной репозитория `NETRUN_API_URL`; Pages подставляет её в `web/config.js` во время публикации.
+- Backend работает на Deplexo. [Проверка готовности API](https://elzhur-api.de.deplexo.com/healthz).
+- Pages публикует адрес Deplexo из переменной `NETRUN_API_URL`. Имя переменной сохранено для совместимости с текущим workflow.
 
-### Netrun deployment
+### Развёртывание на Deplexo
 
-Пошаговая настройка находится в [`deploy/netrun/README.md`](deploy/netrun/README.md). Первый проект создаётся в кабинете Netrun из GitHub-репозитория. После этого успешное завершение `Go CI` для push в `main` запускает `.github/workflows/deploy-netrun.yml`, который загружает архив ровно проверенного commit. Устаревший запуск пропускается, если в `main` уже появился более новый commit.
-
-В настройках самого проекта Netrun задаются `DATABASE_URL`, `JWT_SECRET` и `ALLOWED_ORIGINS=https://q1est.github.io`. В GitHub Actions нужны только `NETRUN_API_KEY` и числовой `NETRUN_PROJECT_ID`; архив не содержит `.env` и секретов.
+Успешный `Go CI` для push в `main` запускает `.github/workflows/deploy-deplexo.yml`. Workflow пропускает устаревшие запуски, проверяет SHA в Deplexo и затем проверяет `/healthz` и CORS. Переменные окружения, настройка Actions и диагностика описаны в [инструкции по развёртыванию](docs/deployment.md).
 
 ## Основные сценарии
 
@@ -76,7 +75,7 @@ Docker-образ собирается многоступенчато, запу�
 Перед включением production отметьте все пункты:
 
 - [ ] применены миграции в отдельной проверенной базе и создан backup с тестом восстановления;
-- [ ] в Netrun заданы `DATABASE_URL`, `JWT_SECRET` и `ALLOWED_ORIGINS`, а в GitHub — `NETRUN_API_KEY`, `NETRUN_PROJECT_ID`, `NETRUN_API_URL`;
+- [ ] в Deplexo заданы `DATABASE_URL`, `JWT_SECRET` и `ALLOWED_ORIGINS`, а в GitHub Actions настроены `DEPLEXO_API_KEY`, `DEPLEXO_APP_ID` и публичный URL API для Pages;
 - [ ] включены MFA для администраторов и ограничение rate limit на reverse proxy;
 - [ ] настроены email-приглашения и процесс отзыва доступа;
 - [ ] проведены security review и проверка требований к персональным данным;
