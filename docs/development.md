@@ -2,7 +2,7 @@
 
 ## Требования
 
-- Go 1.23 или новее.
+- Go 1.26 или новее.
 - PostgreSQL, желательно отдельный локальный Supabase stack/QA database.
 - Node.js с поддержкой встроенного `node --test` для frontend-тестов.
 - `psql` для скрипта миграций/seed; Supabase CLI — если используются команды `supabase db ...`.
