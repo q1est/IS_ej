@@ -48,19 +48,19 @@ jobs:
         uses: actions/configure-pages@v5
         if: steps.freshness.outputs.current == 'true'
 
-      - name: Inject Netrun API URL
+      - name: Inject Deplexo API URL
         if: steps.freshness.outputs.current == 'true'
         env:
-          NETRUN_API_URL: ${{ vars.NETRUN_API_URL || secrets.NETRUN_API_URL }}
+          DEPLEXO_API_URL: ${{ vars.DEPLEXO_API_URL }}
         run: |
           node - <<'NODE'
           const fs = require('node:fs');
-          const url = (process.env.NETRUN_API_URL || '').trim();
+          const url = (process.env.DEPLEXO_API_URL || '').trim();
           if (url && !/^https:\/\//.test(url)) {
-            throw new Error('NETRUN_API_URL must be an HTTPS URL');
+            throw new Error('DEPLEXO_API_URL must be an HTTPS URL');
           }
           fs.writeFileSync('web/config.js', `window.APP_CONFIG = ${JSON.stringify({ API_BASE_URL: url })};\n`);
-          if (!url) console.warn('NETRUN_API_URL is not set; the published frontend will show the API configuration error.');
+          if (!url) console.warn('DEPLEXO_API_URL is not set; the published frontend will show the API configuration error.');
           NODE
 
       - name: Upload frontend artifact

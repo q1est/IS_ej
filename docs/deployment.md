@@ -33,7 +33,7 @@ Netrun использовался до перехода на Deplexo. Workflow `
 
 ## GitHub Pages frontend
 
-Frontend — статические файлы. API base URL находится в `web/config.js`; при публикации Pages подставляет в него `https://elzhur-api.de.deplexo.com` из GitHub Actions variable `NETRUN_API_URL`. Имя переменной сохранено для совместимости с текущим workflow Pages. После деплоя:
+Frontend — статические файлы. API base URL находится в `web/config.js`; при публикации Pages подставляет в него `https://elzhur-api.de.deplexo.com` из GitHub Actions variable `DEPLEXO_API_URL`. После деплоя:
 
 1. Убедиться, что Pages build успешен.
 2. Проверить загруженный `web/config.js`, что в bundle указан только публичный HTTPS API endpoint.

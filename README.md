@@ -37,7 +37,7 @@ Docker-образ собирается многоступенчато, запу�
 - Для будущих миграций используйте `npx supabase@latest db push` после проверки SQL.
 - GitHub Pages: `https://q1est.github.io/IS_ej/` после включения Pages с источником `GitHub Actions`. Публикация запускается только после успешного `Go CI` для актуального push в `main`.
 - Backend работает на Deplexo. [Проверка готовности API](https://elzhur-api.de.deplexo.com/healthz).
-- Pages публикует адрес Deplexo из переменной `NETRUN_API_URL`. Имя переменной сохранено для совместимости с текущим workflow.
+- Pages публикует адрес Deplexo из переменной `DEPLEXO_API_URL`.
 
 ### Развёртывание на Deplexo
 
