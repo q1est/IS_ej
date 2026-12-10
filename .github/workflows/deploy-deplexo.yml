@@ -1,0 +1,122 @@
+name: Deploy backend to Deplexo
+
+on:
+  workflow_run:
+    workflows: [Go CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: deplexo-backend
+  queue: max
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check that the tested commit is still at the tip of main
+        id: freshness
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          main_ref=$(git ls-remote --exit-code "https://github.com/$REPOSITORY.git" refs/heads/main)
+          if [[ "${main_ref%%$'\t'*}" == "$DEPLOY_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping a successful CI run for a commit that is no longer at the tip of main."
+          fi
+
+      - name: Deploy and verify the tested commit
+        if: steps.freshness.outputs.current == 'true'
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLEXO_APP_ID: ${{ vars.DEPLEXO_APP_ID }}
+          DEPLEXO_API_KEY: ${{ secrets.DEPLEXO_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const { DEPLOY_SHA, DEPLEXO_APP_ID, DEPLEXO_API_KEY } = process.env;
+          if (!/^[0-9a-f]{40}$/.test(DEPLOY_SHA || '') ||
+              !/^[0-9a-f-]{36}$/.test(DEPLEXO_APP_ID || '') ||
+              !DEPLEXO_API_KEY) {
+            throw new Error('Missing or invalid commit, DEPLEXO_APP_ID, or DEPLEXO_API_KEY.');
+          }
+
+          const app = 'https://deplexo.com/user/api/v1/apps/' + DEPLEXO_APP_ID;
+          const origin = 'https://q1est.github.io';
+          const healthURL = 'https://elzhur-api.de.deplexo.com/healthz';
+          const failedStatuses = new Set(['failed', 'canceled', 'cancelled']);
+          const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+          async function request(path, body) {
+            const method = body === undefined ? 'GET' : 'POST';
+            const response = await fetch(app + path, {
+              method,
+              headers: {
+                authorization: 'Bearer ' + DEPLEXO_API_KEY,
+                accept: 'application/json',
+                'content-type': 'application/json',
+              },
+              body: body === undefined ? undefined : JSON.stringify(body),
+              redirect: 'error',
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) {
+              throw new Error('Deplexo ' + method + ' ' + path + ' returned HTTP ' + response.status + '.');
+            }
+            return response.json();
+          }
+
+          async function verifyHealth() {
+            const response = await fetch(healthURL, {
+              headers: { origin },
+              cache: 'no-store',
+              redirect: 'error',
+              signal: AbortSignal.timeout(10000),
+            });
+            if (!response.ok || response.headers.get('access-control-allow-origin') !== origin) {
+              throw new Error('The public API health check or CORS check failed.');
+            }
+            if ((await response.json()).status !== 'ok') {
+              throw new Error('The public API did not report readiness.');
+            }
+          }
+
+          const deploymentList = '/deployments?limit=20';
+          const { data: [latest] } = await request(deploymentList);
+          const canReuse = latest?.commitSha === DEPLOY_SHA && !failedStatuses.has(latest.status);
+          const deploymentId = canReuse
+            ? latest.id
+            : (await request('/restart', { commitSha: DEPLOY_SHA })).deploymentId;
+          if (!deploymentId) throw new Error('Deplexo did not return a deployment ID.');
+          console.log('Watching Deplexo deployment ' + deploymentId + ' for ' + DEPLOY_SHA + '.');
+
+          const deadline = Date.now() + 8 * 60 * 1000;
+          while (Date.now() < deadline) {
+            const { data } = await request(deploymentList);
+            const deployment = data.find(item => item.id === deploymentId);
+            if (failedStatuses.has(deployment?.status)) {
+              throw new Error('Deplexo deployment ' + deploymentId + ' ended with status ' + deployment.status + '.');
+            }
+            if (deployment?.status === 'success') {
+              if (deployment.commitSha !== DEPLOY_SHA) {
+                throw new Error('The deployed commit differs from the commit tested by Go CI.');
+              }
+              await verifyHealth();
+              console.log('Deployed ' + DEPLOY_SHA + '. Public API, database health, and CORS verified.');
+              process.exit(0);
+            }
+            await wait(10000);
+          }
+          throw new Error('Timed out waiting for Deplexo deployment ' + deploymentId + '.');
+          JS
+
