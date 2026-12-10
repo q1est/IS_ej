@@ -4,40 +4,36 @@
 
 ```text
 GitHub Pages / static hosting: каталог web/
-Netrun Docker Web App: Go API из Dockerfile
+Deplexo: Go API из Dockerfile
 Supabase/PostgreSQL: отдельная managed база и schema migrations
 GitHub Actions: проверки и публикация по настроенным workflows
 ```
 
-Текущий deployment workflow может запускать backend deploy вслед за успешным CI при push в `main`. Всегда проверяйте repository rules/Actions и текущие workflow; документация не разрешает обход CI и не меняет его настройки.
+Успешный `Go CI` после push в `main` запускает `Deploy backend to Deplexo`. Workflow проверяет, что протестированный коммит по-прежнему находится на вершине `main`.
 
-## Runtime secrets/configuration
+## Настройки Deplexo
 
-В Netrun project secrets/configuration требуются:
+В окружении приложения Deplexo задайте:
 
-- `DATABASE_URL` — приватный PostgreSQL DSN; использовать рекомендованный платформой pooler/SSL.
-- `JWT_SECRET` — случайный секрет как минимум 32 байта; хранить только в secret manager.
-- `ALLOWED_ORIGINS` — точный опубликованный frontend origin (без пути, без wildcard).
-- `PORT` — задаёт платформа; image defaults documented in `deploy/netrun/README.md`.
+- `DATABASE_URL` — закрытая строка подключения к PostgreSQL с SSL.
+- `JWT_SECRET` — случайный секрет длиной не менее 32 байт.
+- `ALLOWED_ORIGINS=https://q1est.github.io` — origin GitHub Pages без пути `/IS_ej/`.
+- `PORT` — порт HTTP-сервера. Для контейнера по умолчанию используется `8080`.
 
-Для GitHub Actions в существующей конфигурации используются Netrun API key/project ID и публичный backend URL Pages config. Точные названия секретов сверяйте с текущими workflow. Не копируйте закрытый `DATABASE_URL`/JWT в GitHub variable, README, issue, frontend bundle, build log или артефакт.
+В GitHub Actions переменная `DEPLEXO_APP_ID` хранит UUID приложения, а секрет `DEPLEXO_API_KEY` используется для запуска и проверки статуса выкладки. `DATABASE_URL` и `JWT_SECRET` хранятся в Deplexo.
 
-## Netrun backend
+## Проверка выкладки
 
-Подробные шаги первого создания проекта находятся в [`../deploy/netrun/README.md`](../deploy/netrun/README.md). Вкратце:
+1. В Actions откройте `Go CI` для нужного SHA в `main`, затем соответствующий запуск `Deploy backend to Deplexo`.
+2. Убедитесь, что шаг `Deploy and verify the tested commit` выполнен успешно. Он сверяет SHA выкладки в Deplexo, проверяет готовность API и CORS для `https://q1est.github.io`.
+3. Откройте [публичный health check](https://elzhur-api.de.deplexo.com/healthz). При готовности API возвращает HTTP 200 и `{"status":"ok"}`.
+4. Если Deplexo подтвердил успех, а проверка готовности сразу после выкладки упала, дождитесь ответа `/healthz` и повторите упавшее задание. Workflow может использовать уже созданную выкладку для того же SHA.
 
-1. Проверить доступность Dockerfile/build context и runtime port.
-2. Создать Netrun web project из репозитория/branch, указанного в текущей настройке.
-3. Внести runtime secrets через кабинет.
-4. Настроить GitHub Actions secrets/variables по существующему workflow.
-5. Проверить успешный CI до deployment и убедиться, что публикуется именно протестированный commit.
-6. Открыть API `/healthz`, затем провести smoke API/UI на QA account.
-
-Push в `main` может автоматически публиковать backend. Не делайте push или ручной redeploy без понимания данного эффекта и разрешения владельца. Ручное редактирование production данных требует отдельного разрешения.
+Netrun использовался до перехода на Deplexo. Workflow `Sync backend to Netrun` отключён. [Инструкция Netrun](../deploy/netrun/README.md) сохранена для истории.
 
 ## GitHub Pages frontend
 
-Frontend — статические файлы. API base URL находится в `web/config.js`; опубликованный workflow может подменять его из GitHub variable/secret. После деплоя:
+Frontend — статические файлы. API base URL находится в `web/config.js`; при публикации Pages подставляет в него `https://elzhur-api.de.deplexo.com` из GitHub Actions variable `NETRUN_API_URL`. Имя переменной сохранено для совместимости с текущим workflow Pages. После деплоя:
 
 1. Убедиться, что Pages build успешен.
 2. Проверить загруженный `web/config.js`, что в bundle указан только публичный HTTPS API endpoint.
@@ -78,4 +74,4 @@ Frontend перед первым обращением к API проверяет 
 
 Если проверка длится более 500 мс, появляется экран ожидания; после запуска открывается нужная страница. При неудаче доступна кнопка «Повторить подключение». Введённые данные на текущей странице сохраняются. Параллельные запросы используют один цикл проверки; после 30 секунд без успешных запросов готовность проверяется заново. Постоянных фоновых пингов нет.
 
-Запросы приложения отправляются после готовности сервера; сетевые ошибки при сохранении не приводят к автоматическому повтору записи. Ошибки авторизации обрабатываются прежним механизмом обновления токена. Ключ Netrun в браузере не используется. Проверка публичного адреса может разбудить приложение при обычном сне; принудительно остановленный или неисправный проект требует проверки в кабинете Netrun.
+Запросы приложения отправляются после готовности сервера; сетевые ошибки при сохранении не приводят к автоматическому повтору записи. Ошибки авторизации обрабатываются прежним механизмом обновления токена. Ключ Deplexo используется в GitHub Actions. Если API не становится доступным, проверьте состояние приложения и логи выкладки в кабинете Deplexo.
