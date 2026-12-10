@@ -64,10 +64,32 @@ jobs:
           NODE
 
       - name: Upload frontend artifact
+        id: upload
         uses: actions/upload-pages-artifact@v3
         if: steps.freshness.outputs.current == 'true'
         with:
           path: ./web
+
+      # Pages resolves the artifact through the Actions artifact service, which can lag behind upload.
+      - name: Verify the uploaded Pages artifact is available
+        id: artifact_available
+        if: steps.freshness.outputs.current == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ steps.upload.outputs.artifact_id }}
+          path: ${{ runner.temp }}/pages-artifact-check
+
+      - name: Wait for the Pages artifact to become visible
+        if: steps.artifact_available.outcome == 'failure'
+        run: sleep 60
+
+      - name: Retry the Pages artifact check
+        if: steps.artifact_available.outcome == 'failure'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ steps.upload.outputs.artifact_id }}
+          path: ${{ runner.temp }}/pages-artifact-retry
 
       - name: Deploy to Pages
         id: deployment
