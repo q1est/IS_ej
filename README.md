@@ -15,7 +15,7 @@
 ## Быстрый запуск
 
 1. Supabase-проект `school-journal` (`fmkudsrekkgfmiojhprt`) уже создан. Миграции находятся в `supabase/migrations` и применяются по порядку. Вторая миграция добавляет tenant-FK и стабильную привязку аккаунта ученика; она намеренно остановится на существующих неконсистентных или межшкольных связях.
-2. Установите Go 1.23+. Настройте в терминале `DATABASE_URL`, `JWT_SECRET` (минимум 32 случайных байта), `ALLOWED_ORIGINS` (список origin через запятую) и при необходимости `PORT`. `.env.example` — образец переменных, Go сам не загружает `.env`.
+2. Установите Go 1.26+. Настройте в терминале `DATABASE_URL`, `JWT_SECRET` (минимум 32 случайных байта), `ALLOWED_ORIGINS` (список origin через запятую) и при необходимости `PORT`. `.env.example` — образец переменных, Go сам не загружает `.env`.
 3. Выполните `go mod download`, затем `go test ./...`.
    Для полного локального smoke-набора с PostgreSQL используйте `DATABASE_URL=... bash scripts/validate-demo-seed.sh`, а затем `TEST_DATABASE_URL=... go test ./internal/api -run TestDemoTeacherInvitationAssignmentAndGradeWorkflow -count=1 -v`.
 4. Создайте первого администратора: `go run ./cmd/seedadmin --email admin@example.org --name "School Admin"`. Пароль вводится скрыто и должен содержать не менее 12 символов. Команда не сбрасывает пароль существующей учётной записи.
