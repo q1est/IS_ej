@@ -27,7 +27,7 @@ GitHub Actions: проверки и публикация по настроенн
 1. В Actions откройте `Go CI` для нужного SHA в `main`, затем соответствующий запуск `Deploy backend to Deplexo`.
 2. Убедитесь, что шаг `Deploy and verify the tested commit` выполнен успешно. Он сверяет SHA выкладки в Deplexo, проверяет готовность API и CORS для `https://q1est.github.io`.
 3. Откройте [публичный health check](https://elzhur-api.de.deplexo.com/healthz). При готовности API возвращает HTTP 200 и `{"status":"ok"}`.
-4. Если Deplexo подтвердил успех, а проверка готовности сразу после выкладки упала, дождитесь ответа `/healthz` и повторите упавшее задание. Workflow может использовать уже созданную выкладку для того же SHA.
+4. После успешной выкладки в Deplexo workflow до двух минут ожидает готовности `/healthz` и нужного CORS-заголовка. При временной ошибке он повторяет проверку с паузой в пять секунд. Если время вышло, в журнале указана причина последней ошибки.
 
 Netrun использовался до перехода на Deplexo. Workflow `Sync backend to Netrun` отключён. [Инструкция Netrun](../deploy/netrun/README.md) сохранена для истории.
 

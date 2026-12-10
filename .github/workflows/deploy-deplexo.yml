@@ -20,7 +20,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - name: Check that the tested commit is still at the tip of main
         id: freshness
@@ -76,19 +76,43 @@ jobs:
             return response.json();
           }
 
-          async function verifyHealth() {
+          async function verifyHealth(timeoutMs) {
             const response = await fetch(healthURL, {
-              headers: { origin },
+              headers: { origin, accept: 'application/json' },
               cache: 'no-store',
               redirect: 'error',
-              signal: AbortSignal.timeout(10000),
+              signal: AbortSignal.timeout(timeoutMs),
+            }).catch(error => {
+              throw new Error('/healthz request failed (' + error.name + ').');
             });
-            if (!response.ok || response.headers.get('access-control-allow-origin') !== origin) {
-              throw new Error('The public API health check or CORS check failed.');
+            if (response.status !== 200) {
+              throw new Error('/healthz returned HTTP ' + response.status + '.');
             }
-            if ((await response.json()).status !== 'ok') {
-              throw new Error('The public API did not report readiness.');
+            if (response.headers.get('access-control-allow-origin') !== origin) {
+              throw new Error('/healthz did not allow the GitHub Pages origin.');
             }
+            const health = await response.json().catch(() => null);
+            if (health?.status !== 'ok') {
+              throw new Error('/healthz did not return readiness status ok.');
+            }
+          }
+
+          async function waitForHealth() {
+            const readinessDeadline = Date.now() + 120000;
+            let lastFailure = 'No response.';
+            console.log('Deplexo reports success; waiting up to 120 seconds for /healthz.');
+            while (Date.now() < readinessDeadline) {
+              try {
+                await verifyHealth(Math.min(10000, Math.max(1, readinessDeadline - Date.now())));
+                return;
+              } catch (error) {
+                lastFailure = error.message;
+                console.log('API is not ready yet: ' + lastFailure);
+              }
+              const remaining = readinessDeadline - Date.now();
+              if (remaining > 0) await wait(Math.min(5000, remaining));
+            }
+            throw new Error('Timed out waiting for /healthz. Last check: ' + lastFailure);
           }
 
           const deploymentList = '/deployments?limit=20';
@@ -111,7 +135,7 @@ jobs:
               if (deployment.commitSha !== DEPLOY_SHA) {
                 throw new Error('The deployed commit differs from the commit tested by Go CI.');
               }
-              await verifyHealth();
+              await waitForHealth();
               console.log('Deployed ' + DEPLOY_SHA + '. Public API, database health, and CORS verified.');
               process.exit(0);
             }
