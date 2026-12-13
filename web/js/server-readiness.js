@@ -1,9 +1,7 @@
 // Poll only the public readiness endpoint. Business requests are never replayed here.
-export function createServerReadiness({ baseURL, onState = () => {}, fetchImpl = (...args) => fetch(...args), now = () => Date.now(), budgetMs = 60_000, attemptMs = 10_000, cacheMs = 30_000, pause = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
-  let readyAt = -Infinity;
+export function createServerReadiness({ baseURL, onState = () => {}, fetchImpl = (...args) => fetch(...args), now = () => Date.now(), budgetMs = 60_000, attemptMs = 10_000, pause = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+  let ready = false;
   let pending = null;
-  const touch = () => { readyAt = now(); };
-  const invalidate = () => { readyAt = -Infinity; };
 
   async function probe(timeoutMs) {
     const controller = new AbortController();
@@ -49,7 +47,7 @@ export function createServerReadiness({ baseURL, onState = () => {}, fetchImpl =
         onState({ status: "checking", attempt, startedAt, deadlineAt });
         try {
           await probe(Math.min(attemptMs, deadlineAt - now()));
-          touch();
+          ready = true;
           onState({ status: "ready" });
           return;
         } catch (error) {
@@ -59,22 +57,19 @@ export function createServerReadiness({ baseURL, onState = () => {}, fetchImpl =
           await pause(Math.min([1000, 2000, 3000, 5000][Math.min(attempt - 1, 3)], remaining));
         }
       }
-      const error = new Error("Сервер не ответил за минуту. Проверьте интернет или попробуйте подключиться ещё раз. Если проблема сохраняется, администратору нужно проверить сервер в Netrun.");
+      const error = new Error("Сервер не ответил за минуту. Проверьте интернет и попробуйте подключиться ещё раз.");
       error.code = "server_unavailable";
       throw error;
     } catch (error) {
-      invalidate();
       onState({ status: "unavailable", message: error.message });
       throw error;
     }
   }
 
   return {
-    touch,
-    invalidate,
     wait(force = false) {
+      if (!force && ready) return Promise.resolve();
       if (pending) return pending;
-      if (!force && now() - readyAt < cacheMs) return Promise.resolve();
       pending = poll().finally(() => { pending = null; });
       return pending;
     },

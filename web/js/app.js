@@ -117,10 +117,14 @@ function bindHomeNavigation() {
   document.querySelector("#home-attendance")?.addEventListener("click", () => navigate("attendance"));
 }
 
-async function loadStudentDashboard(root) {
+function loadStudentDashboard(root) {
+  void loadStudentGrades(root);
+  void loadStudentBehavior(root);
+}
+
+async function loadStudentGrades(root) {
   const gradeSummary = root.querySelector("#student-grade-summary");
   const recentGrades = root.querySelector("#student-recent-grades");
-  const behaviorSummary = root.querySelector("#student-behavior-summary");
 
   try {
     const contexts = await api("/grades/contexts");
@@ -128,11 +132,16 @@ async function loadStudentDashboard(root) {
       gradeSummary.innerHTML = `<p class="empty">Пока нет доступных периодов.</p>`;
       recentGrades.innerHTML = `<p class="empty">Оценки появятся здесь после их внесения.</p>`;
     } else {
-      const groups = await Promise.all(contexts.slice(-12).map(async context => {
-        const params = new URLSearchParams({ class_id: context.class_id, term_id: context.term_id });
-        const grades = await api(`/grades?${params}`);
-        return { context, grades };
-      }));
+      const periods = contexts.slice(-12);
+      const groups = [];
+      for (let index = 0; index < periods.length; index += 2) {
+        if (!root.isConnected) return;
+        const batch = await Promise.all(periods.slice(index, index + 2).map(async context => {
+          const params = new URLSearchParams({ class_id: context.class_id, term_id: context.term_id });
+          return { context, grades: await api(`/grades?${params}`) };
+        }));
+        groups.push(...batch);
+      }
       const allGrades = groups.flatMap(group => group.grades.map(grade => ({ ...grade, class_name: group.context.class_name, term_name: group.context.term_name })));
       const latestGroup = [...groups].filter(group => group.grades.length).sort((a, b) => {
         const aDate = a.grades.reduce((latest, grade) => grade.work_date > latest ? grade.work_date : latest, "");
@@ -156,6 +165,10 @@ async function loadStudentDashboard(root) {
     gradeSummary.innerHTML = `<p class="error">${escapeHTML(error.message)}</p>`;
     recentGrades.innerHTML = `<p class="muted">Не удалось загрузить список оценок.</p>`;
   }
+}
+
+async function loadStudentBehavior(root) {
+  const behaviorSummary = root.querySelector("#student-behavior-summary");
 
   try {
     const contexts = await api("/behavior/contexts");
@@ -163,12 +176,17 @@ async function loadStudentDashboard(root) {
       behaviorSummary.innerHTML = `<p class="empty">Пока нет доступных периодов.</p>${behaviorScale()}`;
       return;
     }
-    const groups = await Promise.all(contexts.slice(-12).map(async (context, index) => {
-      const params = new URLSearchParams({ class_id: context.class_id, term_id: context.term_id });
-      return { index, context, sheets: await api(`/behavior/sheets?${params}`) };
-    }));
-    const sheets = groups.flatMap(group => group.sheets.map(sheet => ({ ...sheet, context: group.context, contextIndex: group.index })));
-    const sheet = [...sheets].sort((a, b) => b.contextIndex - a.contextIndex)[0];
+    let sheet;
+    const periods = contexts.slice(-12).reverse();
+    for (let index = 0; index < periods.length && !sheet; index += 2) {
+      if (!root.isConnected) return;
+      const batch = await Promise.all(periods.slice(index, index + 2).map(async context => {
+        const params = new URLSearchParams({ class_id: context.class_id, term_id: context.term_id });
+        const [latest] = await api(`/behavior/sheets?${params}`);
+        return latest && { ...latest, context };
+      }));
+      sheet = batch.find(Boolean);
+    }
     if (!sheet) {
       behaviorSummary.innerHTML = `<p class="empty">Ведомость для вас пока не создана.</p>${behaviorScale()}`;
       return;

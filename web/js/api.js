@@ -14,14 +14,7 @@ export function ensureServerReady(force = false) {
 
 async function withServer(operation) {
   await ensureServerReady();
-  try {
-    const result = await operation();
-    serverReadiness.touch();
-    return result;
-  } catch (error) {
-    if (["network_error", "request_timeout"].includes(error.code) || error.status >= 500) serverReadiness.invalidate();
-    throw error;
-  }
+  return operation();
 }
 
 
@@ -140,7 +133,7 @@ async function request(path, options = {}, retry = true) {
     ...(options.headers || {}),
   };
   // Let the browser set the multipart boundary for file uploads.
-  if (!(options.body instanceof FormData)) headers["Content-Type"] ||= "application/json";
+  if (options.body != null && !(options.body instanceof FormData)) headers["Content-Type"] ||= "application/json";
   const { response, data } = await withRequestTimeout(async signal => {
     const response = await fetch(`${API}${path}`, { ...options, headers, signal });
     return { response, data: response.status === 401 ? null : await readResponse(response) };

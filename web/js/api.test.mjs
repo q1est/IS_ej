@@ -88,7 +88,7 @@ test("persists rotated access and refresh tokens after an expired access token",
 });
 
 
-test("business requests wait for health and a failed write is not replayed", async t => {
+test("requests share startup readiness and a failed write does not block the next request", async t => {
   let releaseHealth;
   let healthCalls = 0;
   const calls = [];
@@ -114,5 +114,6 @@ test("business requests wait for health and a failed write is not replayed", asy
   await assert.rejects(api.api("/grades", { method: "POST", body: "{}" }), { status: 503 });
   assert.equal(calls.filter(call => call.method === "POST").length, 1);
   await api.api("/students");
-  assert.equal(healthCalls, 2);
+  assert.equal(healthCalls, 1);
+  assert.deepEqual(calls.map(call => call.method), ["GET", "GET", "POST", "GET"]);
 });
