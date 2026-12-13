@@ -48,19 +48,18 @@ jobs:
         uses: actions/configure-pages@v5
         if: steps.freshness.outputs.current == 'true'
 
-      - name: Inject Deplexo API URL
+      - name: Configure the Redmi API URL
         if: steps.freshness.outputs.current == 'true'
         env:
-          DEPLEXO_API_URL: ${{ vars.DEPLEXO_API_URL }}
+          PAGES_API_URL: https://lucky-mole-9442.a.tuna.free/api
         run: |
           node - <<'NODE'
           const fs = require('node:fs');
-          const url = (process.env.DEPLEXO_API_URL || '').trim();
-          if (url && !/^https:\/\//.test(url)) {
-            throw new Error('DEPLEXO_API_URL must be an HTTPS URL');
+          const url = new URL(process.env.PAGES_API_URL);
+          if (url.protocol !== 'https:') {
+            throw new Error('PAGES_API_URL must be an HTTPS URL');
           }
-          fs.writeFileSync('web/config.js', `window.APP_CONFIG = ${JSON.stringify({ API_BASE_URL: url })};\n`);
-          if (!url) console.warn('DEPLEXO_API_URL is not set; the published frontend will show the API configuration error.');
+          fs.writeFileSync('web/config.js', `window.APP_CONFIG = ${JSON.stringify({ API_BASE_URL: url.href })};\n`);
           NODE
 
       - name: Upload frontend artifact

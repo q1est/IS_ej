@@ -20,7 +20,7 @@
    Для полного локального smoke-набора с PostgreSQL используйте `DATABASE_URL=... bash scripts/validate-demo-seed.sh`, а затем `TEST_DATABASE_URL=... go test ./internal/api -run TestDemoTeacherInvitationAssignmentAndGradeWorkflow -count=1 -v`.
 4. Создайте первого администратора: `go run ./cmd/seedadmin --email admin@example.org --name "School Admin"`. Пароль вводится скрыто и должен содержать не менее 12 символов. Команда не сбрасывает пароль существующей учётной записи.
 5. Запустите API командой `go run ./cmd/api`. Проверка готовности: `GET /healthz`.
-6. Для локального запуска `web/config.js` автоматически использует `http://127.0.0.1:18081`; если API работает на другом порту, измените значение вручную. В production GitHub Pages подставляет адрес API Deplexo в опубликованный файл `web/config.js`. Отдайте каталог `web` обычным статическим сервером; локально удобно использовать `python -m http.server 5500 -d web`. Добавьте origin этого сервера в `ALLOWED_ORIGINS`.
+6. Для локального запуска `web/config.js` автоматически использует `http://127.0.0.1:18081`; если API работает на другом порту, измените значение вручную. GitHub Pages подставляет адрес API на Redmi в опубликованный файл `web/config.js`. Отдайте каталог `web` обычным статическим сервером; локально удобно использовать `python -m http.server 5500 -d web`. Добавьте origin этого сервера в `ALLOWED_ORIGINS`.
 
 Docker-образ собирается многоступенчато, запускается от непривилегированного пользователя и проверяет `/healthz`. GitHub Pages публикует `web/`, а workflow `deploy-deplexo.yml` развёртывает API на Deplexo.
 
@@ -36,8 +36,8 @@ Docker-образ собирается многоступенчато, запу�
 - Локальная конфигурация CLI уже указывает на проект `fmkudsrekkgfmiojhprt`.
 - Для будущих миграций используйте `npx supabase@latest db push` после проверки SQL.
 - GitHub Pages: `https://q1est.github.io/IS_ej/` после включения Pages с источником `GitHub Actions`. Публикация запускается только после успешного `Go CI` для актуального push в `main`.
-- Backend работает на Deplexo. [Проверка готовности API](https://elzhur-api.de.deplexo.com/healthz).
-- Pages публикует адрес Deplexo из переменной `DEPLEXO_API_URL`.
+- GitHub Pages обращается к Go API на Redmi через Tuna. [Проверка готовности API](https://lucky-mole-9442.a.tuna.free/api/healthz).
+- Адрес API задан в шаге публикации Pages. На Redmi в `ALLOWED_ORIGINS` добавлен `https://q1est.github.io`.
 
 ### Развёртывание на Deplexo
 
