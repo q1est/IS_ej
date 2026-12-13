@@ -352,24 +352,30 @@ func TestDemoTeacherInvitationAssignmentAndGradeWorkflow(t *testing.T) {
 		StudentID string `json:"student_id"`
 	}
 	decodeJSON(t, body, &behaviorSheets)
-	foundNewStudent := false
-	for _, sheet := range behaviorSheets {
-		if sheet.StudentID == qaStudent.ID {
-			foundNewStudent = true
-			break
-		}
-	}
-	if !foundNewStudent {
-		t.Fatalf("newly enrolled student missing from behavior roster: %s", body)
-	}
-
-	// Save all ten cells repeatedly, as the class roster does in the browser.
 	var sheetID string
 	for _, sheet := range behaviorSheets {
 		if sheet.StudentID == qaStudent.ID {
 			sheetID = sheet.ID
+			break
 		}
 	}
+	if sheetID == "" {
+		t.Fatalf("newly enrolled student missing from behavior roster: %s", body)
+	}
+	status, body = callJSON(t, client, server.URL, http.MethodGet, behaviorPath, nil, admin.AccessToken)
+	if status != http.StatusOK {
+		t.Fatalf("reload behavior roster: status=%d body=%s", status, body)
+	}
+	var auditCount int
+	err = db.QueryRowContext(ctx, `SELECT count(*) FROM audit_log
+		WHERE action='create' AND entity='behavior_sheets' AND entity_id=$1
+		AND new_value=jsonb_build_object('student_id',$2::text,'class_id',$3::text,
+			'term_id',$4::text,'source','roster_refresh')`, sheetID, qaStudent.ID, classID, termID).Scan(&auditCount)
+	if err != nil || auditCount != 1 {
+		t.Fatalf("expected exactly one roster audit for the new sheet, got %d: %v", auditCount, err)
+	}
+
+	// Save all ten cells repeatedly, as the class roster does in the browser.
 	status, body = callJSON(t, client, server.URL, http.MethodGet, "/behavior/criteria", nil, admin.AccessToken)
 	if status != http.StatusOK {
 		t.Fatalf("criteria: %d %s", status, body)

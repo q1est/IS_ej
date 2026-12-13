@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -84,36 +85,26 @@ func (h *Handler) Protect(next http.Handler) http.Handler {
 
 func (h *Handler) loadPrincipal(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, userID string) (identity.Principal, error) {
 	p := identity.Principal{UserID: userID, Roles: []string{}}
-	var status string
-	err := q.QueryRowContext(ctx, `SELECT school_id::text,email::text,full_name,status FROM users WHERE id=$1`, userID).
-		Scan(&p.SchoolID, &p.Email, &p.FullName, &status)
+	var status, rolesJSON, studentID string
+	err := q.QueryRowContext(ctx, `SELECT u.school_id::text,u.email::text,u.full_name,u.status,
+		COALESCE((SELECT jsonb_agg(r.code ORDER BY r.code) FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+			WHERE ur.user_id=u.id AND ur.school_id=u.school_id),'[]'::jsonb)::text,
+		COALESCE((SELECT s.id::text FROM students s WHERE s.user_id=u.id AND s.school_id=u.school_id),'')
+		FROM users u WHERE u.id=$1`, userID).
+		Scan(&p.SchoolID, &p.Email, &p.FullName, &status, &rolesJSON, &studentID)
 	if err != nil {
 		return p, err
 	}
 	if status != "active" {
 		return p, errors.New("account is inactive")
 	}
-	rows, err := q.QueryContext(ctx, `SELECT r.code FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-		WHERE ur.user_id=$1 AND ur.school_id=$2 ORDER BY r.code`, userID, p.SchoolID)
-	if err != nil {
-		return p, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var role string
-		if err := rows.Scan(&role); err != nil {
-			return p, err
-		}
-		p.Roles = append(p.Roles, role)
-	}
-	if err := rows.Err(); err != nil {
+	if err := json.Unmarshal([]byte(rolesJSON), &p.Roles); err != nil {
 		return p, err
 	}
 	if identity.IsStudent(p) {
-		_ = q.QueryRowContext(ctx, `SELECT id::text FROM students WHERE user_id=$1 AND school_id=$2`, userID, p.SchoolID).Scan(&p.StudentID)
+		p.StudentID = studentID
 	}
 	return p, nil
 }

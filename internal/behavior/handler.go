@@ -285,60 +285,44 @@ func (h *Handler) ensureEnrolledSheets(ctx context.Context, r *http.Request, p i
 	if !identity.IsAdmin(p) && !h.canAccessContext(ctx, p, classID, termID) {
 		return sql.ErrNoRows
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
+	// Synchronizing the roster and auditing new sheets are one atomic statement.
+	var validContext bool
+	err := h.db.QueryRowContext(ctx, `
+		WITH class_term AS (
+			SELECT c.id AS class_id, c.school_id, c.academic_year_id, t.id AS term_id
+			FROM classes c JOIN terms t ON t.academic_year_id=c.academic_year_id
+			WHERE c.id=$1 AND t.id=$2 AND c.school_id=$3
+		), created AS (
+			INSERT INTO behavior_sheets(class_id,student_id,academic_year_id,term_id,total_score,is_complete,verdict,updated_by,school_id)
+			SELECT ct.class_id,e.student_id,ct.academic_year_id,ct.term_id,0,false,NULL,$4,ct.school_id
+			FROM class_term ct
+			JOIN academic_years y ON y.id=ct.academic_year_id AND y.school_id=ct.school_id
+			JOIN enrollments e ON e.class_id=ct.class_id AND e.academic_year_id=ct.academic_year_id
+				AND e.school_id=ct.school_id AND e.status='active'
+			JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
+			WHERE (SELECT count(*) FROM behavior_criteria WHERE school_id=ct.school_id)=10
+				AND NOT EXISTS (
+					SELECT 1 FROM behavior_sheets b WHERE b.student_id=e.student_id
+						AND b.academic_year_id=ct.academic_year_id AND b.term_id=ct.term_id
+				)
+			ON CONFLICT(student_id,academic_year_id,term_id) DO NOTHING
+			RETURNING id,student_id,class_id,term_id
+		), audited AS (
+			INSERT INTO audit_log(actor_user_id,action,entity,entity_id,new_value,ip,user_agent)
+			SELECT $4,'create','behavior_sheets',id::text,
+				jsonb_build_object('student_id',student_id::text,'class_id',class_id::text,
+					'term_id',term_id::text,'source','roster_refresh'),$5,$6
+			FROM created
+		)
+		SELECT EXISTS(SELECT 1 FROM class_term)`,
+		classID, termID, p.SchoolID, p.UserID, httpx.ClientIP(r), r.UserAgent()).Scan(&validContext)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-
-	var academicYearID string
-	err = tx.QueryRowContext(ctx, `SELECT c.academic_year_id::text FROM classes c
-		JOIN terms t ON t.academic_year_id=c.academic_year_id WHERE c.id=$1 AND t.id=$2 AND c.school_id=$3`, classID, termID, p.SchoolID).Scan(&academicYearID)
-	if err != nil {
-		return err
+	if !validContext {
+		return sql.ErrNoRows
 	}
-	var criterionCount int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM behavior_criteria WHERE school_id=$1`, p.SchoolID).Scan(&criterionCount); err != nil {
-		return err
-	}
-	if criterionCount != 10 {
-		return tx.Commit()
-	}
-	rows, err := tx.QueryContext(ctx, `INSERT INTO behavior_sheets(class_id,student_id,academic_year_id,term_id,total_score,is_complete,verdict,updated_by,school_id)
-		SELECT c.id,e.student_id,y.id,t.id,0,false,NULL,$5,c.school_id
-		FROM classes c JOIN academic_years y ON y.id=c.academic_year_id AND y.school_id=c.school_id AND y.id=$2
-		JOIN terms t ON t.academic_year_id=y.id AND t.id=$3
-		JOIN enrollments e ON e.class_id=c.id AND e.academic_year_id=y.id AND e.school_id=c.school_id AND e.status='active'
-		JOIN students s ON s.id=e.student_id AND s.school_id=e.school_id
-		WHERE c.id=$1 AND c.school_id=$4
-		ON CONFLICT(student_id,academic_year_id,term_id) DO NOTHING
-		RETURNING id::text,student_id::text`, classID, academicYearID, termID, p.SchoolID, p.UserID)
-	if err != nil {
-		return err
-	}
-	type createdSheet struct{ id, studentID string }
-	created := make([]createdSheet, 0)
-	for rows.Next() {
-		var sheet createdSheet
-		if err := rows.Scan(&sheet.id, &sheet.studentID); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		created = append(created, sheet)
-	}
-	rowsErr := rows.Err()
-	_ = rows.Close()
-	if rowsErr != nil {
-		return rowsErr
-	}
-	for _, sheet := range created {
-		if err := audit.Write(ctx, tx, r, p, "create", "behavior_sheets", sheet.id, nil, map[string]string{
-			"student_id": sheet.studentID, "class_id": classID, "term_id": termID, "source": "roster_refresh",
-		}); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	return nil
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
