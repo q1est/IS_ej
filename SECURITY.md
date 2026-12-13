@@ -3,7 +3,7 @@
 ## Supported Versions
 
 Only the current `main` branch is supported with security fixes until the
-first versioned release is published.
+first versioned release is published. The contest server is updated manually; a fix in `main` reaches the Redmi API after a separate [deployment](docs/deployment.md).
 
 | Version | Supported |
 | ------- | --------- |

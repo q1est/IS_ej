@@ -3,7 +3,7 @@
 ## Требования
 
 - Go 1.26 или новее.
-- PostgreSQL, желательно отдельный локальный Supabase stack/QA database.
+- Отдельная локальная или тестовая PostgreSQL. Локальный Supabase подходит как способ её поднять.
 - Node.js с поддержкой встроенного `node --test` для frontend-тестов.
 - `psql` для скрипта миграций/seed; Supabase CLI — если используются команды `supabase db ...`.
 
@@ -16,7 +16,7 @@
 | `DATABASE_URL` | PostgreSQL DSN, только из секретного окружения |
 | `JWT_SECRET` | случайный секрет минимум 32 байта; не коммитить |
 | `ALLOWED_ORIGINS` | comma-separated список точных frontend origins |
-| `PORT` | порт HTTP сервера, при необходимости |
+| `PORT` | порт HTTP-сервера; для локального интерфейса задайте `18081` |
 
 Go процесс не читает `.env` автоматически. Устанавливайте переменные средствами shell, IDE или secret manager. Не помещайте DSN/JWT в код или `web/config.js`.
 
@@ -79,6 +79,10 @@ go run ./cmd/seedadmin --email admin@example.org --name "School Admin"
 ## Изменение frontend
 
 Frontend использует нативные ES modules без обязательной сборки. Проверяйте изменённые файлы через `node --check`, тесты через `node --test web/js/*.test.mjs`, а функциональные состояния — браузером с локальным backend и fixtures.
+
+## Выпуск изменений
+
+GitHub Actions публикует интерфейс после успешного CI. API нужно отдельно собрать и установить на Redmi по [инструкции](deployment.md#как-код-попадает-на-телефон). SQL-миграции рабочей базы выполняются отдельно.
 
 ## Чеклист перед отправкой изменений
 

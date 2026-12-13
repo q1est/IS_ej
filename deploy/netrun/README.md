@@ -1,6 +1,6 @@
 # Netrun: архивная инструкция
 
-Текущий хостинг API — Deplexo. Рабочие инструкции находятся в [руководстве по развёртыванию](../../docs/deployment.md). Ниже сохранена прежняя процедура для Netrun.
+Текущий API работает на Redmi через CloudPub. [Рабочая инструкция по развёртыванию](../../docs/deployment.md). Далее описана историческая конфигурация Netrun.
 
 The backend is a Docker web application. Netrun detects `Dockerfile`, builds the
 image and exposes the Go server on the `PORT` environment variable (the image
