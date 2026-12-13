@@ -67,6 +67,9 @@ export function createServerReadiness({ baseURL, onState = () => {}, fetchImpl =
   }
 
   return {
+    // Previously cached copies of api.js still call these during a Pages rollout.
+    touch() { ready = true; },
+    invalidate() { ready = false; },
     wait(force = false) {
       if (!force && ready) return Promise.resolve();
       if (pending) return pending;

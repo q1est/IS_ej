@@ -27,6 +27,9 @@ test("cold start retries health only and shares a single readiness cycle", async
  assert.equal(calls.length, 3);
  await readiness.wait(true);
  assert.equal(calls.length, 4);
+ readiness.invalidate();
+ await readiness.wait();
+ assert.equal(calls.length, 5);
 });
 
 test("readiness stops at its deadline and a manual retry starts a new cycle", async () => {
