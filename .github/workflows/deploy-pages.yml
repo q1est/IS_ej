@@ -52,6 +52,7 @@ jobs:
         if: steps.freshness.outputs.current == 'true'
         env:
           PAGES_API_URL: https://lucky-mole-9442.a.tuna.free/api
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           node - <<'NODE'
           const fs = require('node:fs');
@@ -60,6 +61,13 @@ jobs:
             throw new Error('PAGES_API_URL must be an HTTPS URL');
           }
           fs.writeFileSync('web/config.js', `window.APP_CONFIG = ${JSON.stringify({ API_BASE_URL: url.href })};\n`);
+          const indexPath = 'web/index.html';
+          const index = fs.readFileSync(indexPath, 'utf8');
+          const configScript = 'src="config.js"';
+          if (!index.includes(configScript)) {
+            throw new Error('Could not find the config.js script in index.html');
+          }
+          fs.writeFileSync(indexPath, index.replace(configScript, `src="config.js?v=${process.env.DEPLOY_SHA}"`));
           NODE
 
       - name: Upload frontend artifact
